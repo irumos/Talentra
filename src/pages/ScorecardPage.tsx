@@ -1,59 +1,50 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Clock3, Search, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock3, Search, ShieldCheck, X } from 'lucide-react';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 import { LiveQaSourceBar } from '../components/LiveQaSourceBar';
 import { EntityScoreDivisionMatrix } from '../components/scorecard/EntityScoreDivisionMatrix';
+import { ProductionReadinessBreakdown } from '../components/scorecard/ProductionReadinessBreakdown';
 import { ScorecardRadarChart } from '../components/scorecard/ScorecardRadarChart';
-import { useLiveQa } from '../context/LiveQaContext';
-import { getScoreTone } from '../data/liveQaTypes';
 import {
+  BASE_PRODUCTION_READINESS_SCORE,
   COMPLIANCE_CHECKLIST,
   HEALTH_DIAGNOSTICS,
+  PRODUCTION_ROADMAP_MILESTONES,
+  STRUCTURAL_VALIDATION_SCORE,
 } from '../data/scorecardQaData';
 
 type StatusFilter = 'All' | 'Passed' | 'Pending';
 
 export function ScorecardPage() {
-  const { snapshot } = useLiveQa();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [query, setQuery] = useState('');
+  const [checkedMilestoneIds, setCheckedMilestoneIds] = useState<Set<string>>(() => new Set());
 
-  const liveKpis = useMemo(
-    () => [
-      {
-        label: 'Overall Score',
-        score: snapshot.scores.overall,
-        sub: `${snapshot.passedTests}/${snapshot.totalTests} PASS`,
-      },
-      {
-        label: 'Entity Data Quality',
-        score: snapshot.scores.dataQuality,
-        sub: 'DQ-001..DQ-120 · 120 checks',
-      },
-      {
-        label: 'Relationship Integrity',
-        score: snapshot.scores.relationships,
-        sub: 'RI-001..RI-110 · 110 checks',
-      },
-      {
-        label: 'Security & RLS',
-        score: snapshot.scores.security,
-        sub: 'SEC-001..SEC-075 · 75 checks',
-      },
-      {
-        label: 'Performance',
-        score: snapshot.scores.performance,
-        sub: 'PERF-001..PERF-065 · 65 checks',
-      },
-      {
-        label: 'Reconciliation',
-        score: snapshot.scores.reconciliation,
-        sub: 'REC-001..REC-060 · 60 checks',
-      },
-    ],
-    [snapshot],
+  const productionScore = useMemo(() => {
+    let bonus = 0;
+    for (const ms of PRODUCTION_ROADMAP_MILESTONES) {
+      if (checkedMilestoneIds.has(ms.id)) bonus += ms.delta;
+    }
+    return Math.min(10, Number((BASE_PRODUCTION_READINESS_SCORE + bonus).toFixed(1)));
+  }, [checkedMilestoneIds]);
+
+  const simulatedBonus = Math.max(
+    0,
+    Number((productionScore - BASE_PRODUCTION_READINESS_SCORE).toFixed(1)),
   );
 
-  const overallTone = getScoreTone(snapshot.scores.overall);
+  const toggleMilestone = (id: string) => {
+    setCheckedMilestoneIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const resetMilestones = () => {
+    setCheckedMilestoneIds(new Set());
+  };
 
   const passedCount = useMemo(
     () => COMPLIANCE_CHECKLIST.filter((i) => i.status === 'Passed').length,
@@ -83,61 +74,151 @@ export function ScorecardPage() {
             <span className="border border-slate-900 bg-slate-900 px-2 py-0.5 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950">
               SECTION 04 / 08
             </span>
-            <span className="border border-[#e2e8f0] bg-[#f8fafc] px-2 py-0.5 text-slate-600 dark:border-[#27272a] dark:bg-[#09090b] dark:text-zinc-300">
-              LIVE QA SCORECARD · qa.test_run
+            <span className="border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              {STRUCTURAL_VALIDATION_SCORE.toFixed(1)} / 100 STRUCTURAL
             </span>
-            <span className={`border px-2 py-0.5 font-semibold ${overallTone.badge}`}>
-              {snapshot.scores.overall.toFixed(2)} / 100 · {overallTone.label.toUpperCase()}
+            <span
+              className={`border px-2 py-0.5 font-semibold ${
+                productionScore >= 9.5
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+              }`}
+            >
+              {productionScore.toFixed(1)} / 10 PROD READINESS
             </span>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl dark:text-zinc-100">
             Architecture Score Check
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-            Automated <span className="font-mono">qa.test_run</span> scores across{' '}
-            {snapshot.totalTests} live database checks, entity-level DQ vs. relationship division
-            matrix, health diagnostics, and standards compliance checklist.
+            Dual-score engineering evaluation separating verified schema &amp; constraint design
+            from real-world production readiness — no inflated 100/100 scores.
           </p>
         </div>
 
         <LiveQaSourceBar />
       </section>
 
-      {/* 6-Card Live KPI Header from qa.test_run */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        {liveKpis.map((kpi) => {
-          const tone = getScoreTone(kpi.score);
-          return (
-            <article key={kpi.label} className="bento-card flex flex-col justify-between p-4">
-              <div className="font-mono text-[9px] font-semibold tracking-widest text-slate-500 uppercase dark:text-zinc-500">
-                {kpi.label}
-              </div>
-              <div
-                className={`mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums ${tone.text}`}
-              >
-                {kpi.score.toFixed(2)}
-                <span className="ml-0.5 text-xs font-normal text-slate-400 dark:text-zinc-500">
-                  %
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
-                <div
-                  className={`h-full ${tone.bar}`}
-                  style={{ width: `${Math.min(100, Math.max(0, kpi.score))}%` }}
+      {/* 1. Top Dual-Score Hero Split (Two Side-by-Side Cards) */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Card A — Structural & Design Validation */}
+        <article className="bento-card flex flex-col justify-between p-6">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-semibold tracking-widest text-slate-500 uppercase dark:text-zinc-500">
+                Card A · Structural &amp; Design Validation
+              </span>
+              <span className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-emerald-700 uppercase dark:text-emerald-400">
+                <ShieldCheck className="h-3 w-3" />
+                Verified
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-2">
+              <span className="font-mono text-5xl font-semibold tracking-tight tabular-nums text-emerald-700 md:text-6xl dark:text-emerald-400">
+                <AnimatedNumber
+                  value={STRUCTURAL_VALIDATION_SCORE}
+                  formatter={(v) => v.toFixed(1)}
                 />
-              </div>
-              <div className="mt-1.5 font-mono text-[10px] text-slate-500 dark:text-zinc-400">
-                {kpi.sub}
-              </div>
-            </article>
-          );
-        })}
+              </span>
+              <span className="font-mono text-lg text-slate-400 dark:text-zinc-500">/ 100</span>
+            </div>
+
+            <p className="mt-2 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+              Design &amp; constraint rules verified on PostgreSQL 18.7 (Neon).
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+              130/130 live checks passed across 281 tables, 897 RESTRICT FKs, 578 CHECKs, 15{' '}
+              <span className="font-mono">btree_gist</span> exclusions, 77 RLS tables / 159
+              policies, 0 invalid indexes, 0 disabled triggers.
+            </p>
+          </div>
+
+          <div className="mt-5">
+            <div className="h-2 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+              <div
+                className="h-full bg-emerald-600 dark:bg-emerald-400"
+                style={{ width: `${STRUCTURAL_VALIDATION_SCORE}%` }}
+              />
+            </div>
+          </div>
+        </article>
+
+        {/* Card B — Production Readiness Score */}
+        <article className="bento-card flex flex-col justify-between p-6">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-semibold tracking-widest text-slate-500 uppercase dark:text-zinc-500">
+                Card B · Production Readiness Score
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider uppercase ${
+                  productionScore >= 9.5
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3" />
+                {simulatedBonus > 0
+                  ? `Simulated +${simulatedBonus.toFixed(1)}`
+                  : 'Honest Rubric'}
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-baseline gap-2">
+              <span
+                className={`font-mono text-5xl font-semibold tracking-tight tabular-nums md:text-6xl ${
+                  productionScore >= 9.5
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {productionScore.toFixed(1)}
+              </span>
+              <span className="font-mono text-lg text-slate-400 dark:text-zinc-500">/ 10</span>
+            </div>
+
+            <p className="mt-2 font-mono text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              Honest rubric — deducts points for unexecuted production drills, synthetic tail
+              data, and load-test gaps.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-zinc-400">
+              Baseline <span className="font-mono font-semibold">7.2 / 10</span> reflecting real
+              engineering gaps before full production sign-off. Toggle pending milestones below to
+              simulate the path to <span className="font-mono font-semibold">9.5 / 10</span>.
+            </p>
+          </div>
+
+          <div className="mt-5">
+            <div className="h-2 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  productionScore >= 9.5
+                    ? 'bg-emerald-600 dark:bg-emerald-400'
+                    : 'bg-amber-500 dark:bg-amber-400'
+                }`}
+                style={{ width: `${productionScore * 10}%` }}
+              />
+            </div>
+          </div>
+        </article>
       </section>
 
-      {/* Overall Live Score Card + 6-Axis Radar Chart */}
-      <ScorecardRadarChart />
+      {/* 2 & 3. 5-Dimension Breakdown Table + Interactive Path to 9.5 / 10 Checkboxes */}
+      <ProductionReadinessBreakdown
+        checkedIds={checkedMilestoneIds}
+        onToggleMilestone={toggleMilestone}
+        onResetMilestones={resetMilestones}
+        productionScore={productionScore}
+      />
 
-      {/* Entity Score Division Matrix (New Bento Table) */}
+      {/* 4. Dual-Polygon Radar Chart */}
+      <ScorecardRadarChart
+        checkedIds={checkedMilestoneIds}
+        productionScore={productionScore}
+      />
+
+      {/* Entity Score Division Matrix */}
       <EntityScoreDivisionMatrix />
 
       {/* Live Health Diagnostics Strip */}

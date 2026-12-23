@@ -74,6 +74,188 @@ export interface SqlInspectorTab {
 }
 
 export const OVERALL_SCORE = 98.7;
+export const STRUCTURAL_VALIDATION_SCORE = 98.7;
+export const BASE_PRODUCTION_READINESS_SCORE = 7.2;
+
+export interface ProductionReadinessDimension {
+  id: string;
+  dimension: string;
+  score: number;
+  weightPct: number;
+  passedStrengths: string;
+  deduction: string;
+}
+
+export interface ProductionRoadmapMilestone {
+  id: string;
+  label: string;
+  delta: number;
+  axisKey: string;
+  axisBoost: number;
+  detail: string;
+}
+
+export interface DualRadarAxis {
+  axisKey: string;
+  axis: string;
+  shortLabel: string;
+  structuralScore: number;
+  productionScore: number;
+  structuralDetail: string;
+  productionGap: string;
+}
+
+export const PRODUCTION_READINESS_DIMENSIONS: readonly ProductionReadinessDimension[] = [
+  {
+    id: 'dim-schema',
+    dimension: 'Schema & Referential Integrity',
+    score: 9.5,
+    weightPct: 25,
+    passedStrengths:
+      '897 RESTRICT FKs, 0 CASCADE, 15 btree_gist exclusions, 28 append-only tables.',
+    deduction: '-0.5: Employer sub-roles deferred to v2.',
+  },
+  {
+    id: 'dim-security',
+    dimension: 'Security, RLS & Governance',
+    score: 8.0,
+    weightPct: 25,
+    passedStrengths:
+      '77 RLS tables / 159 policies, 6 non-superuser roles, 4-tier PII masking.',
+    deduction:
+      '-2.0: No automated pen-test, token-replay fuzzing, or cross-tenant concurrency fuzzing yet.',
+  },
+  {
+    id: 'dim-data',
+    dimension: 'Data Realism & Quality',
+    score: 6.5,
+    weightPct: 20,
+    passedStrengths:
+      'Real jobs/orgs/geo baseline, 0 empty tables, 0/50 invoice math mismatches.',
+    deduction:
+      '-3.5: ~958K candidate profiles & 5M apps are bootstrapped/scaled, lacking messy real-world typos, duplicates, and encoding edge cases.',
+  },
+  {
+    id: 'dim-load',
+    dimension: 'Load & Concurrency',
+    score: 6.0,
+    weightPct: 15,
+    passedStrengths:
+      'Single-query EXPLAIN ANALYZE (Q6.1: 48.076 ms, Q6.2: 0.812 ms).',
+    deduction:
+      '-4.0: No sustained k6/pgbench multi-user write storm on licence_seat_allocation or sourcing_outreach_batch.',
+  },
+  {
+    id: 'dim-dr',
+    dimension: 'DR, Partitioning & Ops',
+    score: 5.5,
+    weightPct: 15,
+    passedStrengths:
+      'audit_log_p_202612 routing verified (100 rows), 4,927 MB healthy footprint.',
+    deduction:
+      '-4.5: Backup/restore RTO drill pending, 10M/100M capacity extrapolation pending, and top 5 tables (94.5% of DB size) are not yet partitioned.',
+  },
+];
+
+export const PRODUCTION_ROADMAP_MILESTONES: readonly ProductionRoadmapMilestone[] = [
+  {
+    id: 'ms-rto',
+    label: 'Complete full Neon Backup/Restore RTO drill',
+    delta: 0.7,
+    axisKey: 'scalability',
+    axisBoost: 16,
+    detail: 'Validates real cloud restore time objective & WAL point-in-time recovery.',
+  },
+  {
+    id: 'ms-load',
+    label: 'Run 500-VU concurrent write-load test via pgbench / k6',
+    delta: 0.6,
+    axisKey: 'concurrency',
+    axisBoost: 24,
+    detail: 'Stress-tests licence_seat_allocation & sourcing_outreach_batch lock queues.',
+  },
+  {
+    id: 'ms-part',
+    label: 'Partition application_status_history (10M) & job_application (5M)',
+    delta: 0.5,
+    axisKey: 'scalability',
+    axisBoost: 18,
+    detail: 'Splits top write-heavy tables (94.5% footprint) into bounded monthly partitions.',
+  },
+  {
+    id: 'ms-cap',
+    label: 'Complete 10M / 100M capacity extrapolation report',
+    delta: 0.3,
+    axisKey: 'index',
+    axisBoost: 14,
+    detail: 'Documents compute sizing, index memory pressure, and storage growth curve.',
+  },
+  {
+    id: 'ms-fuzz',
+    label: 'Run automated RLS cross-tenant fuzzing & pen-test suite',
+    delta: 0.4,
+    axisKey: 'security',
+    axisBoost: 14,
+    detail: 'Exercises token-replay, forged actor IDs, and cross-tenant race conditions.',
+  },
+];
+
+export const DUAL_RADAR_AXES: readonly DualRadarAxis[] = [
+  {
+    axisKey: 'norm',
+    axis: 'Normalization & Integrity',
+    shortLabel: 'Norm. & FK',
+    structuralScore: 99.5,
+    productionScore: 95,
+    structuralDetail: '3NF OLTP + Kimball Star OLAP; 897 RESTRICT FKs (0 CASCADE).',
+    productionGap: '-0.5: Employer sub-roles deferred to v2.',
+  },
+  {
+    axisKey: 'security',
+    axis: 'Security & RLS',
+    shortLabel: 'Security & RLS',
+    structuralScore: 99.2,
+    productionScore: 80,
+    structuralDetail: '77 RLS tables / 159 policies, 6 non-superuser roles, 4-tier PII masking.',
+    productionGap: '-2.0: Automated pen-test & cross-tenant fuzzing not yet run.',
+  },
+  {
+    axisKey: 'concurrency',
+    axis: 'Concurrency & Load',
+    shortLabel: 'Concurrency',
+    structuralScore: 99.0,
+    productionScore: 60,
+    structuralDetail: '15 btree_gist exclusions + deterministic FOR UPDATE / SKIP LOCKED.',
+    productionGap: '-4.0: No sustained 500-VU k6/pgbench multi-user write storm.',
+  },
+  {
+    axisKey: 'index',
+    axis: 'Index & Query Speed',
+    shortLabel: 'Index & Speed',
+    structuralScore: 98.8,
+    productionScore: 65,
+    structuralDetail: '721 valid indexes; Q6.1 48.076 ms (GIN), Q6.2 0.812 ms (B-Tree).',
+    productionGap: '-3.5: Scaled tail data lacks real typos, duplicates & messy edge cases.',
+  },
+  {
+    axisKey: 'audit',
+    axis: 'Audit & Data Realism',
+    shortLabel: 'Audit & Data',
+    structuralScore: 99.4,
+    productionScore: 78,
+    structuralDetail: '28 append-only tables, 0/50 invoice mismatches, HMAC-SHA-256.',
+    productionGap: '-2.2: ~958K candidates & 5M apps are bootstrapped synthetic scale.',
+  },
+  {
+    axisKey: 'scalability',
+    axis: 'DR & Scalability Ops',
+    shortLabel: 'DR & Ops',
+    structuralScore: 96.3,
+    productionScore: 55,
+    structuralDetail: 'audit_log_p_202612 partition routing verified (100 rows), 4,927 MB.',
+    productionGap: '-4.5: Cloud RTO drill & partitioning of top 5 tables pending.',
+  },
+];
 
 // Arithmetic mean = (99.5 + 99.2 + 99.0 + 98.8 + 99.4 + 96.3) / 6 = 98.7
 export const RADAR_AXES: readonly ScoreAxis[] = [

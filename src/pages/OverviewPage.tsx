@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, CheckCircle2, Database, Layers } from 'lucide-react';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { ModuleDrawer } from '../components/overview/ModuleDrawer';
 import { OverviewCharts } from '../components/overview/OverviewCharts';
+import {
+  BASE_PRODUCTION_READINESS_SCORE,
+  STRUCTURAL_VALIDATION_SCORE,
+} from '../data/scorecardQaData';
 import {
   ARCHITECTURE_MODULES,
   CONSTRAINT_METRICS,
@@ -130,15 +134,23 @@ export function OverviewPage() {
       accent: 'text-indigo-600 dark:text-indigo-400',
     },
     {
-      label: 'QA Pass Rate',
+      label: 'Dual-Score Evaluation',
+      href: '/scorecard',
       renderValue: () => (
-        <span className="font-mono tabular-nums">
-          <AnimatedNumber value={SECURITY_QA_METRICS.testsPassed} />
-          <span className="text-slate-400 dark:text-zinc-600">/{SECURITY_QA_METRICS.testsTotal}</span>
+        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-mono tabular-nums">
+          <span className="text-emerald-700 dark:text-emerald-400">
+            {STRUCTURAL_VALIDATION_SCORE.toFixed(1)}
+            <span className="text-sm font-normal text-slate-400 dark:text-zinc-500">/100</span>
+          </span>
+          <span className="text-slate-300 dark:text-zinc-700">·</span>
+          <span className="text-amber-600 dark:text-amber-400">
+            {BASE_PRODUCTION_READINESS_SCORE.toFixed(1)}
+            <span className="text-sm font-normal text-slate-400 dark:text-zinc-500">/10</span>
+          </span>
         </span>
       ),
-      sublabel: `100% PASS · ${INDEX_METRICS.invalidIndexes} invalid · ${SECURITY_QA_METRICS.invoiceMathMismatches}/${SECURITY_QA_METRICS.invoicesAudited} invoice err`,
-      accent: 'text-emerald-600 dark:text-emerald-400',
+      sublabel: 'Structural 98.7/100 · Prod Readiness 7.2/10 · Honest rubric →',
+      accent: 'text-amber-600 dark:text-amber-400',
     },
   ];
 
@@ -178,27 +190,43 @@ export function OverviewPage() {
 
       {/* 8 Animated KPI Cards */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpiCards.map((card) => (
-          <div
-            key={card.label}
-            className="bento-card flex flex-col justify-between p-5 transition-colors hover:border-slate-400 dark:hover:border-zinc-600"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-medium tracking-widest text-slate-500 uppercase dark:text-zinc-500">
-                {card.label}
-              </span>
-              <span className={`inline-block h-1.5 w-1.5 bg-current ${card.accent}`} />
-            </div>
+        {kpiCards.map((card) => {
+          const inner = (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-medium tracking-widest text-slate-500 uppercase dark:text-zinc-500">
+                  {card.label}
+                </span>
+                <span className={`inline-block h-1.5 w-1.5 bg-current ${card.accent}`} />
+              </div>
 
-            <div className="mt-4 text-2xl font-semibold tracking-tight text-slate-900 md:text-[28px] dark:text-zinc-100">
-              {card.renderValue()}
-            </div>
+              <div className="mt-4 text-2xl font-semibold tracking-tight text-slate-900 md:text-[28px] dark:text-zinc-100">
+                {card.renderValue()}
+              </div>
 
-            <div className="mt-2 font-mono text-[11px] leading-snug text-slate-500 dark:text-zinc-400">
-              {card.sublabel}
+              <div className="mt-2 font-mono text-[11px] leading-snug text-slate-500 dark:text-zinc-400">
+                {card.sublabel}
+              </div>
+            </>
+          );
+
+          return card.href ? (
+            <Link
+              key={card.label}
+              to={card.href}
+              className="bento-card flex flex-col justify-between p-5 transition-colors hover:border-amber-500/60 dark:hover:border-amber-400/60"
+            >
+              {inner}
+            </Link>
+          ) : (
+            <div
+              key={card.label}
+              className="bento-card flex flex-col justify-between p-5 transition-colors hover:border-slate-400 dark:hover:border-zinc-600"
+            >
+              {inner}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       {/* 2 Theme-Reactive Recharts Charts */}
