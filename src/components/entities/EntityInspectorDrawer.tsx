@@ -1,10 +1,12 @@
-import { ArrowRight, KeyRound, Lock, ShieldCheck, Table2 } from 'lucide-react';
+import { Activity, ArrowRight, KeyRound, Lock, ShieldCheck, Table2 } from 'lucide-react';
+import { useLiveQa } from '../../context/LiveQaContext';
 import {
   ENTITY_BY_NAME,
   type EntityRecord,
   type LifecycleKind,
   type PiiTier,
 } from '../../data/entitiesCatalog';
+import { getScoreTone } from '../../data/liveQaTypes';
 import { formatNumber } from '../../data/talentraMetrics';
 import { SlideOverDrawer } from '../SlideOverDrawer';
 
@@ -33,6 +35,9 @@ export function EntityInspectorDrawer({
   onClose,
   onSelectTable,
 }: EntityInspectorDrawerProps) {
+  const { entityKpiByKey, snapshot } = useLiveQa();
+  const kpi = entity ? entityKpiByKey.get(`${entity.schema}.${entity.tableName}`) ?? null : null;
+
   return (
     <SlideOverDrawer
       open={Boolean(entity)}
@@ -75,6 +80,118 @@ export function EntityInspectorDrawer({
     >
       {entity && (
         <div className="space-y-5">
+          {/* Live QA Entity Scorecard */}
+          {kpi && (() => {
+            const dqTone = getScoreTone(kpi.dq_score);
+            const relTone = getScoreTone(kpi.relationship_score);
+            const overallTone = getScoreTone(kpi.overall_entity_score);
+            return (
+              <section className="bento-card p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase dark:text-zinc-500">
+                    <Activity className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>Live QA Entity Scorecard · Run #{snapshot.runId ?? '—'}</span>
+                  </div>
+                  <span
+                    className={`border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${overallTone.badge}`}
+                  >
+                    OVERALL {kpi.overall_entity_score.toFixed(1)} / 100
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {/* Data Quality */}
+                  <div className="border border-[#e2e8f0] bg-[#f8fafc] p-3 dark:border-[#27272a] dark:bg-[#09090b]">
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span className="font-semibold text-slate-700 uppercase dark:text-zinc-300">
+                        Data Quality
+                      </span>
+                      <span className={`font-semibold tabular-nums ${dqTone.text}`}>
+                        {kpi.dq_score.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+                      <div
+                        className={`h-full ${dqTone.bar}`}
+                        style={{ width: `${Math.min(100, Math.max(0, kpi.dq_score))}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-1 font-mono text-[9px] text-slate-500 dark:text-zinc-400">
+                      <div>
+                        <div className="uppercase">Comp</div>
+                        <div className="font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          {kpi.completeness_pct.toFixed(0)}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="uppercase">Valid</div>
+                        <div className="font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          {kpi.validity_pct.toFixed(0)}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="uppercase">Unique</div>
+                        <div className="font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          {kpi.uniqueness_pct.toFixed(0)}%
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Relationships */}
+                  <div className="border border-[#e2e8f0] bg-[#f8fafc] p-3 dark:border-[#27272a] dark:bg-[#09090b]">
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span className="font-semibold text-slate-700 uppercase dark:text-zinc-300">
+                        Relationships
+                      </span>
+                      <span className={`font-semibold tabular-nums ${relTone.text}`}>
+                        {kpi.relationship_score.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+                      <div
+                        className={`h-full ${relTone.bar}`}
+                        style={{ width: `${Math.min(100, Math.max(0, kpi.relationship_score))}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 grid grid-cols-4 gap-1 font-mono text-[9px] text-slate-500 dark:text-zinc-400">
+                      <div>
+                        <div className="uppercase">In</div>
+                        <div className="font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          {kpi.incoming_fks}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="uppercase">Out</div>
+                        <div className="font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          {kpi.outgoing_fks}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="uppercase">Orph</div>
+                        <div
+                          className={`font-semibold tabular-nums ${
+                            kpi.orphan_count > 0
+                              ? 'text-rose-700 dark:text-rose-400'
+                              : 'text-slate-900 dark:text-zinc-100'
+                          }`}
+                        >
+                          {kpi.orphan_count}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="uppercase">Comp</div>
+                        <div className="font-semibold text-slate-900 dark:text-zinc-100">
+                          {kpi.composite_fk_status}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Primary Key */}
           <section className="bento-card p-4">
             <div className="flex items-center gap-2 font-mono text-[10px] tracking-widest text-slate-500 uppercase dark:text-zinc-500">

@@ -11,6 +11,9 @@ export default defineConfig({
           if (id.includes('entitiesCatalog.json')) {
             return 'data-catalog';
           }
+          if (id.includes('liveQaSnapshot.json')) {
+            return 'data-qa';
+          }
           if (id.includes('node_modules/recharts') || id.includes('node_modules/d3-')) {
             return 'vendor-charts';
           }

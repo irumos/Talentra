@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, Search, X } from 'lucide-react';
+import { LiveQaSourceBar } from '../components/LiveQaSourceBar';
+import { EntityScoreDivisionMatrix } from '../components/scorecard/EntityScoreDivisionMatrix';
 import { ScorecardRadarChart } from '../components/scorecard/ScorecardRadarChart';
+import { useLiveQa } from '../context/LiveQaContext';
+import { getScoreTone } from '../data/liveQaTypes';
 import {
   COMPLIANCE_CHECKLIST,
   HEALTH_DIAGNOSTICS,
@@ -9,8 +13,47 @@ import {
 type StatusFilter = 'All' | 'Passed' | 'Pending';
 
 export function ScorecardPage() {
+  const { snapshot } = useLiveQa();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [query, setQuery] = useState('');
+
+  const liveKpis = useMemo(
+    () => [
+      {
+        label: 'Overall Score',
+        score: snapshot.scores.overall,
+        sub: `${snapshot.passedTests}/${snapshot.totalTests} PASS`,
+      },
+      {
+        label: 'Entity Data Quality',
+        score: snapshot.scores.dataQuality,
+        sub: 'DQ-001..DQ-120 · 120 checks',
+      },
+      {
+        label: 'Relationship Integrity',
+        score: snapshot.scores.relationships,
+        sub: 'RI-001..RI-110 · 110 checks',
+      },
+      {
+        label: 'Security & RLS',
+        score: snapshot.scores.security,
+        sub: 'SEC-001..SEC-075 · 75 checks',
+      },
+      {
+        label: 'Performance',
+        score: snapshot.scores.performance,
+        sub: 'PERF-001..PERF-065 · 65 checks',
+      },
+      {
+        label: 'Reconciliation',
+        score: snapshot.scores.reconciliation,
+        sub: 'REC-001..REC-060 · 60 checks',
+      },
+    ],
+    [snapshot],
+  );
+
+  const overallTone = getScoreTone(snapshot.scores.overall);
 
   const passedCount = useMemo(
     () => COMPLIANCE_CHECKLIST.filter((i) => i.status === 'Passed').length,
@@ -34,39 +77,73 @@ export function ScorecardPage() {
   return (
     <div className="space-y-5">
       {/* Header Strip */}
-      <section className="bento-card p-6">
+      <section className="bento-card space-y-4 p-6">
         <div className="max-w-3xl">
           <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[10px] font-medium tracking-widest uppercase">
             <span className="border border-slate-900 bg-slate-900 px-2 py-0.5 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-950">
               SECTION 04 / 08
             </span>
             <span className="border border-[#e2e8f0] bg-[#f8fafc] px-2 py-0.5 text-slate-600 dark:border-[#27272a] dark:bg-[#09090b] dark:text-zinc-300">
-              ARCHITECTURE SCORE CHECK
+              LIVE QA SCORECARD · qa.test_run
             </span>
-            <span className="border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-700 dark:text-emerald-400">
-              98.7 / 100 · ENTERPRISE L5
+            <span className={`border px-2 py-0.5 font-semibold ${overallTone.badge}`}>
+              {snapshot.scores.overall.toFixed(2)} / 100 · {overallTone.label.toUpperCase()}
             </span>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl dark:text-zinc-100">
             Architecture Score Check
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-zinc-400">
-            Composite maturity score across six PostgreSQL engineering pillars, live health
-            diagnostics, and interactive standards compliance checklist.
+            Automated <span className="font-mono">qa.test_run</span> scores across{' '}
+            {snapshot.totalTests} live database checks, entity-level DQ vs. relationship division
+            matrix, health diagnostics, and standards compliance checklist.
           </p>
         </div>
+
+        <LiveQaSourceBar />
       </section>
 
-      {/* Overall 98.7/100 Card + 6-Axis Radar Chart */}
+      {/* 6-Card Live KPI Header from qa.test_run */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        {liveKpis.map((kpi) => {
+          const tone = getScoreTone(kpi.score);
+          return (
+            <article key={kpi.label} className="bento-card flex flex-col justify-between p-4">
+              <div className="font-mono text-[9px] font-semibold tracking-widest text-slate-500 uppercase dark:text-zinc-500">
+                {kpi.label}
+              </div>
+              <div
+                className={`mt-2.5 font-mono text-2xl font-semibold tracking-tight tabular-nums ${tone.text}`}
+              >
+                {kpi.score.toFixed(2)}
+                <span className="ml-0.5 text-xs font-normal text-slate-400 dark:text-zinc-500">
+                  %
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+                <div
+                  className={`h-full ${tone.bar}`}
+                  style={{ width: `${Math.min(100, Math.max(0, kpi.score))}%` }}
+                />
+              </div>
+              <div className="mt-1.5 font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                {kpi.sub}
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      {/* Overall Live Score Card + 6-Axis Radar Chart */}
       <ScorecardRadarChart />
+
+      {/* Entity Score Division Matrix (New Bento Table) */}
+      <EntityScoreDivisionMatrix />
 
       {/* Live Health Diagnostics Strip */}
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {HEALTH_DIAGNOSTICS.map((diag) => (
-          <article
-            key={diag.id}
-            className="bento-card flex flex-col justify-between p-4"
-          >
+          <article key={diag.id} className="bento-card flex flex-col justify-between p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[9px] font-semibold tracking-widest text-slate-500 uppercase dark:text-zinc-500">
                 {diag.label}

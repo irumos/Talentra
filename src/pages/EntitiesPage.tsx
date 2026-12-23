@@ -10,7 +10,10 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { LiveQaSourceBar } from '../components/LiveQaSourceBar';
 import { EntityInspectorDrawer } from '../components/entities/EntityInspectorDrawer';
+import { useLiveQa } from '../context/LiveQaContext';
+import { getScoreTone } from '../data/liveQaTypes';
 import {
   ENTITIES_CATALOG,
   ENTITY_BY_NAME,
@@ -20,7 +23,14 @@ import {
 } from '../data/entitiesCatalog';
 import { formatNumber } from '../data/talentraMetrics';
 
-type SortKey = 'tableName' | 'moduleName' | 'rowCount' | 'lifecycle' | 'piiTier' | 'constraintCount';
+type SortKey =
+  | 'tableName'
+  | 'moduleName'
+  | 'rowCount'
+  | 'qaScore'
+  | 'lifecycle'
+  | 'piiTier'
+  | 'constraintCount';
 type SortDir = 'asc' | 'desc';
 type PageSizeOption = 25 | 50 | 100 | 0; // 0 = All
 
@@ -55,6 +65,7 @@ function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
 }
 
 export function EntitiesPage() {
+  const { entityKpiByKey } = useLiveQa();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [selectedSchemas, setSelectedSchemas] = useState<Set<EntitySchema>>(new Set());
@@ -135,6 +146,12 @@ export function EntitiesPage() {
         case 'rowCount':
           cmp = a.rowCount - b.rowCount;
           break;
+        case 'qaScore': {
+          const sa = entityKpiByKey.get(`${a.schema}.${a.tableName}`)?.overall_entity_score ?? -1;
+          const sb = entityKpiByKey.get(`${b.schema}.${b.tableName}`)?.overall_entity_score ?? -1;
+          cmp = sa - sb;
+          break;
+        }
         case 'lifecycle':
           cmp = a.lifecycle.localeCompare(b.lifecycle);
           break;
@@ -149,7 +166,7 @@ export function EntitiesPage() {
       return a.tableName.localeCompare(b.tableName);
     });
     return list;
-  }, [filtered, sortKey, sortDir]);
+  }, [filtered, sortKey, sortDir, entityKpiByKey]);
 
   const totalFilteredRows = useMemo(
     () => filtered.reduce((sum, entity) => sum + entity.rowCount, 0),
@@ -184,7 +201,9 @@ export function EntitiesPage() {
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
       setSortKey(key);
-      setSortDir(key === 'rowCount' || key === 'constraintCount' ? 'desc' : 'asc');
+      setSortDir(
+        key === 'rowCount' || key === 'constraintCount' || key === 'qaScore' ? 'desc' : 'asc',
+      );
     }
     setPage(1);
   };
@@ -203,7 +222,7 @@ export function EntitiesPage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <section className="bento-card p-6">
+      <section className="bento-card space-y-4 p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl">
             <div className="mb-2.5 flex flex-wrap items-center gap-2 font-mono text-[10px] font-medium tracking-widest uppercase">
@@ -219,11 +238,13 @@ export function EntitiesPage() {
             </h2>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-zinc-400">
               Inspect live PostgreSQL 18.7 catalog metadata, constraints, indexes, foreign keys,
-              lifecycle classification, and PII tiers across every table. Click any row to open
-              the Entity Inspector.
+              lifecycle classification, PII tiers, and live QA entity scores across every table.
+              Click any row to open the Entity Inspector.
             </p>
           </div>
         </div>
+
+        <LiveQaSourceBar />
       </section>
 
       {/* Search & Multi-Filter Pills */}
@@ -480,6 +501,16 @@ export function EntitiesPage() {
                     {renderSortIcon('rowCount')}
                   </button>
                 </th>
+                <th className="w-[150px] px-4 py-3 font-medium">
+                  <button
+                    type="button"
+                    onClick={() => handleSort('qaScore')}
+                    className="inline-flex items-center gap-1.5 uppercase hover:text-slate-900 dark:hover:text-zinc-100"
+                  >
+                    <span>QA Score</span>
+                    {renderSortIcon('qaScore')}
+                  </button>
+                </th>
                 <th className="px-4 py-3 font-medium">
                   <button
                     type="button"
@@ -516,7 +547,7 @@ export function EntitiesPage() {
               {paginated.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-12 text-center font-mono text-xs text-slate-500 dark:text-zinc-500"
                   >
                     No tables match the active search and filter criteria.
@@ -525,6 +556,8 @@ export function EntitiesPage() {
               ) : (
                 paginated.map((entity) => {
                   const isActive = selectedEntity?.tableName === entity.tableName;
+                  const kpi = entityKpiByKey.get(`${entity.schema}.${entity.tableName}`);
+                  const qaTone = kpi ? getScoreTone(kpi.overall_entity_score) : null;
                   return (
                     <tr
                       key={`${entity.schema}.${entity.tableName}`}
@@ -548,6 +581,32 @@ export function EntitiesPage() {
                       </td>
                       <td className="px-4 py-3 text-right font-mono text-xs font-medium tabular-nums text-slate-900 dark:text-zinc-100">
                         {formatNumber(entity.rowCount)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {kpi && qaTone ? (
+                          <div className="min-w-[116px]">
+                            <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
+                              <span className={`font-semibold ${qaTone.text}`}>
+                                {kpi.overall_entity_score.toFixed(1)}
+                              </span>
+                              <span className="text-[9px] text-slate-500 dark:text-zinc-400">
+                                DQ {kpi.dq_score.toFixed(0)} · RI {kpi.relationship_score.toFixed(0)}
+                              </span>
+                            </div>
+                            <div className="mt-1 h-1.5 w-full bg-[#e2e8f0] dark:bg-[#27272a]">
+                              <div
+                                className={`h-full ${qaTone.bar}`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, kpi.overall_entity_score))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-600">
+                            —
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span
